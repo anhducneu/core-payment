@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                            http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="001-create-payment" author="payment-service">
+        <createTable tableName="payment">
+            <column name="id" type="UUID">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="merchant_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="order_id" type="VARCHAR(100)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="method" type="VARCHAR(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(20)" defaultValue="PENDING">
+                <constraints nullable="false"/>
+            </column>
+            <column name="amount" type="DECIMAL(15,2)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="currency" type="VARCHAR(10)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="fee_amount" type="DECIMAL(15,2)"/>
+            <column name="net_amount" type="DECIMAL(15,2)"/>
+            <column name="provider_ref" type="VARCHAR(200)"/>
+            <column name="idempotency_key" type="VARCHAR(200)">
+                <constraints nullable="false" unique="true"/>
+            </column>
+            <column name="description" type="VARCHAR(500)"/>
+            <column name="return_url" type="VARCHAR(500)"/>
+            <column name="callback_url" type="VARCHAR(500)"/>
+            <column name="payment_url" type="VARCHAR(500)"/>
+            <column name="qr_code" type="TEXT"/>
+            <column name="expires_at" type="TIMESTAMP"/>
+            <column name="paid_at" type="TIMESTAMP"/>
+            <column name="metadata" type="JSONB"/>
+            <column name="created_at" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <createIndex tableName="payment" indexName="idx_payment_merchant_id">
+            <column name="merchant_id"/>
+            <column name="created_at"/>
+        </createIndex>
+
+        <createIndex tableName="payment" indexName="idx_payment_order_id">
+            <column name="order_id"/>
+        </createIndex>
+
+        <createIndex tableName="payment" indexName="idx_payment_provider_ref">
+            <column name="provider_ref"/>
+        </createIndex>
+
+        <createIndex tableName="payment" indexName="idx_payment_idempotency">
+            <column name="idempotency_key"/>
+        </createIndex>
+
+        <rollback>
+            <dropTable tableName="payment"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

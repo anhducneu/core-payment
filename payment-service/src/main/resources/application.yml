@@ -1,0 +1,69 @@
+spring:
+  application:
+    name: payment-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5434/payment_db}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASS:postgres}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate.dialect: org.hibernate.dialect.PostgreSQLDialect
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.xml
+    enabled: true
+  cloud:
+    stream:
+      kafka:
+        binder:
+          brokers: ${KAFKA_SERVERS:localhost:9092}
+          configuration:
+            enable.idempotence: true
+            acks: all
+            retries: 2147483647
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+server:
+  port: 8082
+
+
+payment:
+  stripe:
+    secret-key: ${STRIPE_SECRET_KEY:sk_test_xxx}
+    webhook-secret: ${STRIPE_WEBHOOK_SECRET:whsec_xxx}
+  momo:
+    partner-code: ${MOMO_PARTNER_CODE:MOMO}
+    access-key: ${MOMO_ACCESS_KEY:xxx}
+    secret-key: ${MOMO_SECRET_KEY:xxx}
+    create-order-url: https://test-payment.momo.vn/v2/gateway/api/create
+  zalopay:
+    app-id: ${ZALOPAY_APP_ID:xxx}
+    key1: ${ZALOPAY_KEY1:xxx}
+    key2: ${ZALOPAY_KEY2:xxx}
+    create-order-url: https://sb-openapi.zalopay.vn/v2/create
+  coinbase:
+    api-key: ${COINBASE_API_KEY:xxx}
+    webhook-secret: ${COINBASE_WEBHOOK_SECRET:xxx}
+    create-charge-url: https://api.commerce.coinbase.com/charges
+
+services:
+  merchant:
+    url: ${MERCHANT_SERVICE_URL:http://localhost:8081}
+  aml:
+    url: ${AML_SERVICE_URL:http://localhost:8086}
+  internal-key: ${INTERNAL_SERVICE_KEY:internal-secret-change-in-prod}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always

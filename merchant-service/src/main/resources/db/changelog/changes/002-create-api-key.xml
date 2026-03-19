@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="002" author="payment-gateway">
+        <createTable tableName="api_key">
+            <column name="id" type="UUID">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="merchant_id" type="UUID">
+                <constraints nullable="false" foreignKeyName="fk_api_key_merchant"
+                             references="merchant(id)"/>
+            </column>
+            <column name="key_prefix" type="VARCHAR(10)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="hashed_key" type="VARCHAR(255)">
+                <constraints nullable="false" unique="true"/>
+            </column>
+            <column name="display_hint" type="VARCHAR(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="environment" type="VARCHAR(10)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="key_type" type="VARCHAR(10)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(20)" defaultValue="ACTIVE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_used_at" type="TIMESTAMP"/>
+            <column name="expires_at" type="TIMESTAMP"/>
+            <column name="created_at" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="revoked_at" type="TIMESTAMP"/>
+        </createTable>
+
+        <createIndex tableName="api_key" indexName="idx_api_key_merchant_id">
+            <column name="merchant_id"/>
+        </createIndex>
+        <createIndex tableName="api_key" indexName="idx_api_key_prefix_status">
+            <column name="key_prefix"/>
+            <column name="status"/>
+        </createIndex>
+
+        <rollback>
+            <dropTable tableName="api_key"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

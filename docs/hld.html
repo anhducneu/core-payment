@@ -1,0 +1,1684 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Payment Gateway — High Level Design</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+<style>
+  :root {
+    --bg-base:       #080c14;
+    --bg-surface:    #0d1320;
+    --bg-card:       #111827;
+    --bg-card2:      #0f1f35;
+    --bg-card-hover: #141e2e;
+    --border:        #1e2d45;
+    --border-bright: #2a3f60;
+    --text-primary:  #e2e8f0;
+    --text-secondary:#8899b4;
+    --text-muted:    #4a5a72;
+    --text-code:     #7dd3fc;
+
+    /* Service accent colours */
+    --c-gateway:    #f59e0b;
+    --c-merchant:   #10b981;
+    --c-payment:    #3b82f6;
+    --c-ledger:     #8b5cf6;
+    --c-wallet:     #06b6d4;
+    --c-settlement: #f97316;
+    --c-aml:        #ef4444;
+    --c-notif:      #ec4899;
+    --c-admin:      #64748b;
+
+    --sidebar-w: 240px;
+    --header-h:  56px;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'IBM Plex Sans', sans-serif;
+    background: var(--bg-base);
+    color: var(--text-primary);
+    line-height: 1.6;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Animated background grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(30,45,69,.3) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(30,45,69,.3) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── Top header bar ── */
+  .header {
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: var(--header-h);
+    background: rgba(8,12,20,.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    padding: 0 24px;
+    z-index: 200;
+    gap: 16px;
+  }
+
+  .header-logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .header-logo-mark {
+    width: 28px; height: 28px;
+    background: linear-gradient(135deg, var(--c-gateway), var(--c-payment));
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    color: #000;
+    letter-spacing: -0.5px;
+  }
+
+  .header-title {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-primary);
+    letter-spacing: 0.02em;
+  }
+
+  .header-title span { color: var(--text-muted); }
+
+  .header-badge {
+    margin-left: auto;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    color: var(--c-gateway);
+    border: 1px solid rgba(245,158,11,.35);
+    padding: 2px 8px;
+    border-radius: 3px;
+    letter-spacing: 0.08em;
+    opacity: 0.85;
+  }
+
+  /* ── Sidebar ── */
+  .sidebar {
+    position: fixed;
+    top: var(--header-h);
+    left: 0;
+    width: var(--sidebar-w);
+    height: calc(100vh - var(--header-h));
+    background: rgba(13,19,32,.97);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    z-index: 100;
+    padding: 20px 0 40px;
+  }
+
+  .sidebar::-webkit-scrollbar { width: 4px; }
+  .sidebar::-webkit-scrollbar-track { background: transparent; }
+  .sidebar::-webkit-scrollbar-thumb { background: var(--border-bright); border-radius: 2px; }
+
+  .sidebar-section-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.15em;
+    color: var(--text-muted);
+    padding: 0 20px;
+    margin-bottom: 8px;
+    text-transform: uppercase;
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 20px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    border-left: 2px solid transparent;
+    text-decoration: none;
+  }
+
+  .nav-item:hover { background: rgba(255,255,255,.04); }
+
+  .nav-item.active {
+    background: rgba(255,255,255,.06);
+    border-left-color: var(--accent-color, var(--c-gateway));
+  }
+
+  .nav-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--accent-color, var(--c-gateway));
+    flex-shrink: 0;
+    box-shadow: 0 0 6px var(--accent-color, var(--c-gateway));
+  }
+
+  .nav-text {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    line-height: 1.3;
+    flex: 1;
+  }
+
+  .nav-item.active .nav-text { color: var(--text-primary); }
+
+  .nav-number {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    color: var(--text-muted);
+  }
+
+  /* ── Main content ── */
+  .main {
+    margin-left: var(--sidebar-w);
+    padding-top: var(--header-h);
+    min-height: 100vh;
+    position: relative;
+    z-index: 1;
+  }
+
+  .content {
+    padding: 0 48px 100px;
+    max-width: 1200px;
+  }
+
+  /* ── Hero ── */
+  .hero {
+    padding: 56px 0 52px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 64px;
+    position: relative;
+  }
+
+  .hero-eyebrow {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 0.18em;
+    color: var(--c-gateway);
+    text-transform: uppercase;
+    margin-bottom: 18px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .hero-eyebrow::before {
+    content: '';
+    display: inline-block;
+    width: 28px; height: 1px;
+    background: var(--c-gateway);
+  }
+
+  .hero-heading {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 48px;
+    font-weight: 600;
+    line-height: 1.1;
+    color: var(--text-primary);
+    margin-bottom: 10px;
+    letter-spacing: -0.03em;
+  }
+
+  .hero-heading .gradient-text {
+    background: linear-gradient(90deg, var(--c-gateway) 0%, var(--c-payment) 60%, var(--c-wallet) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .hero-subtitle {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 14px;
+    font-weight: 300;
+    color: var(--text-secondary);
+    letter-spacing: 0.05em;
+    margin-bottom: 36px;
+  }
+
+  .hero-pills {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 40px;
+  }
+
+  .hero-pill {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 6px 14px;
+    border-radius: 4px;
+    border: 1px solid;
+    letter-spacing: 0.06em;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .hero-pill::before {
+    content: '';
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    flex-shrink: 0;
+  }
+
+  .pill-gateway {
+    color: var(--c-gateway);
+    border-color: rgba(245,158,11,.3);
+    background: rgba(245,158,11,.07);
+  }
+
+  .pill-payment {
+    color: var(--c-payment);
+    border-color: rgba(59,130,246,.3);
+    background: rgba(59,130,246,.07);
+  }
+
+  .pill-ledger {
+    color: var(--c-ledger);
+    border-color: rgba(139,92,246,.3);
+    background: rgba(139,92,246,.07);
+  }
+
+  .pill-aml {
+    color: var(--c-aml);
+    border-color: rgba(239,68,68,.3);
+    background: rgba(239,68,68,.07);
+  }
+
+  .hero-accent-line {
+    height: 1px;
+    background: linear-gradient(90deg, var(--c-gateway), var(--c-payment), var(--c-wallet), transparent);
+    margin-top: 0;
+  }
+
+  /* ── Section ── */
+  .section {
+    margin-bottom: 80px;
+    scroll-margin-top: calc(var(--header-h) + 24px);
+    opacity: 0;
+    transform: translateY(20px);
+    transition: opacity 0.5s ease, transform 0.5s ease;
+  }
+
+  .section.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .section-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 20px;
+    margin-bottom: 28px;
+  }
+
+  .section-number {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: var(--accent-color, var(--c-gateway));
+    background: rgba(255,255,255,.04);
+    border: 1px solid var(--border);
+    padding: 4px 10px;
+    border-radius: 4px;
+    flex-shrink: 0;
+    margin-top: 5px;
+    letter-spacing: 0.05em;
+  }
+
+  .section-title-group { flex: 1; }
+
+  .section-title {
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 24px;
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1.3;
+    margin-bottom: 8px;
+    letter-spacing: -0.01em;
+  }
+
+  .section-desc {
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.7;
+    max-width: 680px;
+  }
+
+  .section-divider {
+    height: 1px;
+    background: linear-gradient(90deg, var(--border), transparent);
+    margin: 0 0 64px;
+  }
+
+  /* ── Diagram card ── */
+  .diagram-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    position: relative;
+    transition: border-color 0.2s;
+  }
+
+  .diagram-card:hover { border-color: var(--border-bright); }
+
+  .diagram-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--accent-color, var(--c-gateway)), transparent);
+  }
+
+  .diagram-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(0,0,0,.2);
+  }
+
+  .diagram-toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .toolbar-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+  }
+  .dot-red   { background: #ff5f57; }
+  .dot-amber { background: #febc2e; }
+  .dot-green { background: #28c840; }
+
+  .toolbar-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-left: 8px;
+    letter-spacing: 0.04em;
+  }
+
+  .toolbar-pills {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .service-pill {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 9px;
+    padding: 2px 7px;
+    border-radius: 3px;
+    border: 1px solid;
+    letter-spacing: 0.06em;
+    opacity: 0.8;
+  }
+
+  .diagram-body {
+    padding: 24px 20px;
+    overflow-x: auto;
+  }
+
+  .diagram-body .mermaid {
+    display: flex;
+    justify-content: center;
+  }
+
+  .diagram-body svg {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+
+  /* ── Kafka table ── */
+  .kafka-table-wrap {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .kafka-table-wrap::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--c-gateway), var(--c-settlement), transparent);
+  }
+
+  .kafka-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+
+  .kafka-table thead tr {
+    background: rgba(0,0,0,.3);
+    border-bottom: 1px solid var(--border-bright);
+  }
+
+  .kafka-table thead th {
+    padding: 12px 18px;
+    text-align: left;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  .kafka-table tbody tr {
+    border-bottom: 1px solid rgba(30,45,69,.6);
+    transition: background 0.12s;
+  }
+
+  .kafka-table tbody tr:nth-child(even) {
+    background: rgba(15,31,53,.5);
+  }
+
+  .kafka-table tbody tr:hover {
+    background: rgba(42,63,96,.25);
+  }
+
+  .kafka-table tbody tr:last-child {
+    border-bottom: none;
+  }
+
+  .kafka-table td {
+    padding: 11px 18px;
+    vertical-align: top;
+  }
+
+  .topic-name {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11.5px;
+    color: var(--c-gateway);
+    letter-spacing: 0.02em;
+  }
+
+  .producer-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10.5px;
+    padding: 2px 8px;
+    border-radius: 3px;
+    border: 1px solid;
+  }
+
+  .consumer-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .consumer-badge {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    padding: 2px 7px;
+    border-radius: 3px;
+    border: 1px solid;
+  }
+
+  /* Producer/consumer color classes */
+  .svc-gateway    { color: var(--c-gateway);    border-color: rgba(245,158,11,.3);  background: rgba(245,158,11,.08); }
+  .svc-merchant   { color: var(--c-merchant);   border-color: rgba(16,185,129,.3);  background: rgba(16,185,129,.08); }
+  .svc-payment    { color: var(--c-payment);    border-color: rgba(59,130,246,.3);  background: rgba(59,130,246,.08); }
+  .svc-ledger     { color: var(--c-ledger);     border-color: rgba(139,92,246,.3);  background: rgba(139,92,246,.08); }
+  .svc-wallet     { color: var(--c-wallet);     border-color: rgba(6,182,212,.3);   background: rgba(6,182,212,.08); }
+  .svc-settlement { color: var(--c-settlement); border-color: rgba(249,115,22,.3);  background: rgba(249,115,22,.08); }
+  .svc-aml        { color: var(--c-aml);        border-color: rgba(239,68,68,.3);   background: rgba(239,68,68,.08); }
+  .svc-notif      { color: var(--c-notif);      border-color: rgba(236,72,153,.3);  background: rgba(236,72,153,.08); }
+  .svc-admin      { color: var(--c-admin);      border-color: rgba(100,116,139,.3); background: rgba(100,116,139,.08); }
+
+  /* ── Config badges ── */
+  .badge-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+  }
+
+  .config-badge {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    font-weight: 500;
+    padding: 5px 12px;
+    border-radius: 4px;
+    border: 1px solid rgba(245,158,11,.35);
+    background: rgba(245,158,11,.07);
+    color: var(--c-gateway);
+    letter-spacing: 0.04em;
+  }
+
+  /* ── Security principle cards ── */
+  .principle-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+    margin-top: 24px;
+  }
+
+  .principle-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s, background 0.2s;
+  }
+
+  .principle-card:hover {
+    border-color: var(--border-bright);
+    background: var(--bg-card-hover);
+  }
+
+  .principle-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 3px;
+    height: 100%;
+    background: var(--accent-color, var(--c-gateway));
+  }
+
+  .principle-title {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 8px;
+  }
+
+  .principle-text {
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    line-height: 1.65;
+  }
+
+  /* ── Tech stack grid ── */
+  .tech-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+
+  .tech-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 22px;
+    transition: border-color 0.2s, background 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .tech-card:hover {
+    border-color: var(--border-bright);
+    background: var(--bg-card-hover);
+  }
+
+  .tech-card::after {
+    content: '';
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: 1px;
+    background: linear-gradient(90deg, var(--accent-color, var(--c-gateway)), transparent);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .tech-card:hover::after { opacity: 1; }
+
+  .tech-card-header {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent-color, var(--c-gateway));
+    margin-bottom: 16px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .tech-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .tech-list li {
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    line-height: 1.4;
+  }
+
+  .tech-list li::before {
+    content: '';
+    width: 4px; height: 4px;
+    border-radius: 50%;
+    background: var(--accent-color, var(--c-gateway));
+    flex-shrink: 0;
+    margin-top: 6px;
+    opacity: 0.7;
+  }
+
+  /* ── ADR grid ── */
+  .adr-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 20px;
+  }
+
+  .adr-card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 24px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.2s, background 0.2s;
+  }
+
+  .adr-card:hover {
+    border-color: var(--border-bright);
+    background: var(--bg-card-hover);
+  }
+
+  .adr-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--c-payment), transparent);
+  }
+
+  .adr-top {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+
+  .adr-number {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--c-payment);
+    background: rgba(59,130,246,.12);
+    border: 1px solid rgba(59,130,246,.25);
+    padding: 3px 9px;
+    border-radius: 4px;
+    flex-shrink: 0;
+    letter-spacing: 0.06em;
+  }
+
+  .adr-title {
+    font-family: 'IBM Plex Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1.4;
+  }
+
+  .adr-rationale {
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    line-height: 1.7;
+    margin-bottom: 12px;
+  }
+
+  .adr-rationale-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+
+  .adr-tradeoff {
+    font-size: 12px;
+    color: rgba(245,158,11,.8);
+    line-height: 1.65;
+    border-top: 1px solid rgba(245,158,11,.15);
+    padding-top: 12px;
+    margin-top: 12px;
+  }
+
+  .adr-tradeoff-label {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: rgba(245,158,11,.5);
+    margin-bottom: 4px;
+  }
+
+  /* ── Migration rule badge ── */
+  .migration-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    font-weight: 500;
+    padding: 7px 16px;
+    border-radius: 4px;
+    border: 1px solid rgba(139,92,246,.3);
+    background: rgba(139,92,246,.08);
+    color: var(--c-ledger);
+    letter-spacing: 0.04em;
+    margin-top: 16px;
+  }
+
+  .migration-badge::before {
+    content: '';
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--c-ledger);
+    flex-shrink: 0;
+  }
+
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg-base); }
+  ::-webkit-scrollbar-thumb { background: var(--border-bright); border-radius: 3px; }
+
+  /* ── Loading overlay ── */
+  .loading-overlay {
+    position: fixed;
+    inset: 0;
+    background: var(--bg-base);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    transition: opacity 0.4s ease;
+  }
+
+  .loading-overlay.hidden { opacity: 0; pointer-events: none; }
+
+  .loading-inner {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .loading-logo {
+    width: 48px; height: 48px;
+    background: linear-gradient(135deg, var(--c-gateway), var(--c-payment));
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 18px;
+    font-weight: 700;
+    color: #000;
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.08); opacity: 0.8; }
+  }
+
+  .loading-text {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    letter-spacing: 0.1em;
+    animation: blink 1.2s step-end infinite;
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Loading overlay -->
+<div class="loading-overlay" id="loadingOverlay">
+  <div class="loading-inner">
+    <div class="loading-logo">HLD</div>
+    <div class="loading-text">RENDERING DIAGRAMS...</div>
+  </div>
+</div>
+
+<!-- Header -->
+<header class="header">
+  <div class="header-logo">
+    <div class="header-logo-mark">PG</div>
+    <span class="header-title">Payment Gateway <span>/ High Level Design</span></span>
+  </div>
+  <span class="header-badge">HLD v1.0 · 9 SERVICES</span>
+</header>
+
+<!-- Sidebar -->
+<aside class="sidebar">
+  <div class="sidebar-section-label">Sections</div>
+
+  <a href="#s01" class="nav-item active" style="--accent-color: var(--c-gateway)">
+    <span class="nav-dot" style="background: var(--c-gateway); box-shadow: 0 0 6px var(--c-gateway)"></span>
+    <span class="nav-text">System Context</span>
+    <span class="nav-number">01</span>
+  </a>
+  <a href="#s02" class="nav-item" style="--accent-color: var(--c-payment)">
+    <span class="nav-dot" style="background: var(--c-payment); box-shadow: 0 0 6px var(--c-payment)"></span>
+    <span class="nav-text">Architecture Overview</span>
+    <span class="nav-number">02</span>
+  </a>
+  <a href="#s03" class="nav-item" style="--accent-color: var(--c-merchant)">
+    <span class="nav-dot" style="background: var(--c-merchant); box-shadow: 0 0 6px var(--c-merchant)"></span>
+    <span class="nav-text">Infrastructure</span>
+    <span class="nav-number">03</span>
+  </a>
+  <a href="#s04" class="nav-item" style="--accent-color: var(--c-gateway)">
+    <span class="nav-dot" style="background: var(--c-gateway); box-shadow: 0 0 6px var(--c-gateway)"></span>
+    <span class="nav-text">Event-Driven (Kafka)</span>
+    <span class="nav-number">04</span>
+  </a>
+  <a href="#s05" class="nav-item" style="--accent-color: var(--c-aml)">
+    <span class="nav-dot" style="background: var(--c-aml); box-shadow: 0 0 6px var(--c-aml)"></span>
+    <span class="nav-text">Security</span>
+    <span class="nav-number">05</span>
+  </a>
+  <a href="#s06" class="nav-item" style="--accent-color: var(--c-ledger)">
+    <span class="nav-dot" style="background: var(--c-ledger); box-shadow: 0 0 6px var(--c-ledger)"></span>
+    <span class="nav-text">Data Architecture</span>
+    <span class="nav-number">06</span>
+  </a>
+  <a href="#s07" class="nav-item" style="--accent-color: var(--c-wallet)">
+    <span class="nav-dot" style="background: var(--c-wallet); box-shadow: 0 0 6px var(--c-wallet)"></span>
+    <span class="nav-text">Technology Stack</span>
+    <span class="nav-number">07</span>
+  </a>
+  <a href="#s08" class="nav-item" style="--accent-color: var(--c-settlement)">
+    <span class="nav-dot" style="background: var(--c-settlement); box-shadow: 0 0 6px var(--c-settlement)"></span>
+    <span class="nav-text">Design Decisions</span>
+    <span class="nav-number">08</span>
+  </a>
+</aside>
+
+<!-- Main -->
+<main class="main">
+  <div class="content">
+
+    <!-- Hero -->
+    <div class="hero">
+      <div class="hero-eyebrow">Architecture Document</div>
+      <div class="hero-heading"><span class="gradient-text">Payment Gateway</span></div>
+      <div class="hero-subtitle">High Level Design Document</div>
+      <div class="hero-pills">
+        <span class="hero-pill pill-gateway">9 Services</span>
+        <span class="hero-pill pill-payment">14 Kafka Topics</span>
+        <span class="hero-pill pill-ledger">9 PostgreSQL DBs</span>
+        <span class="hero-pill pill-aml">7 AML Rules</span>
+      </div>
+      <div class="hero-accent-line"></div>
+    </div>
+
+    <!-- Section 01: System Context -->
+    <section id="s01" class="section" style="--accent-color: var(--c-gateway)">
+      <div class="section-header">
+        <span class="section-number">01</span>
+        <div class="section-title-group">
+          <div class="section-title">System Context</div>
+          <p class="section-desc">Merchants integrate via API keys to accept payments. Customers use JWT-authenticated wallet endpoints. The platform routes to external acquiring providers and settles to merchant bank accounts nightly.</p>
+        </div>
+      </div>
+
+      <div class="diagram-card" style="--accent-color: var(--c-gateway)">
+        <div class="diagram-toolbar">
+          <div class="diagram-toolbar-left">
+            <span class="toolbar-dot dot-red"></span>
+            <span class="toolbar-dot dot-amber"></span>
+            <span class="toolbar-dot dot-green"></span>
+            <span class="toolbar-label">system-context.mermaid</span>
+          </div>
+          <div class="toolbar-pills">
+            <span class="service-pill svc-merchant">merchant</span>
+            <span class="service-pill svc-payment">payment</span>
+            <span class="service-pill svc-gateway">gateway</span>
+          </div>
+        </div>
+        <div class="diagram-body">
+          <div class="mermaid">
+flowchart LR
+    Merchant(["Merchant\nMobile / Web"])
+    Customer(["Customer\nWallet User"])
+    Admin(["Admin / Ops Team"])
+    Bank(["Bank\nSettlement"])
+    Stripe(["Stripe\nCard Acquiring"])
+    MoMo(["MoMo / ZaloPay\nLocal Wallets"])
+
+    subgraph System ["Payment Gateway Platform"]
+        GW["API Gateway :8080"]
+        Core["9 Microservices"]
+    end
+
+    Merchant -->|"REST API Key"| GW
+    Customer -->|"REST JWT"| GW
+    Admin -->|"REST Admin JWT"| GW
+    GW --> Core
+    Core -->|"Webhooks"| Merchant
+    Core -->|"Bank Transfer API"| Bank
+    Core -->|"Payment Intent"| Stripe
+    Core -->|"QR Deep Link"| MoMo
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="section-divider"></div>
+
+    <!-- Section 02: Architecture Overview -->
+    <section id="s02" class="section" style="--accent-color: var(--c-payment)">
+      <div class="section-header">
+        <span class="section-number">02</span>
+        <div class="section-title-group">
+          <div class="section-title">Architecture Overview</div>
+          <p class="section-desc">Nine Spring Boot 3.x services grouped into four layers: Ingress, Core Domain, Finance, and Compliance. All async communication flows through Apache Kafka. Service endpoints configured statically per environment.</p>
+        </div>
+      </div>
+
+      <div class="diagram-card" style="--accent-color: var(--c-payment)">
+        <div class="diagram-toolbar">
+          <div class="diagram-toolbar-left">
+            <span class="toolbar-dot dot-red"></span>
+            <span class="toolbar-dot dot-amber"></span>
+            <span class="toolbar-dot dot-green"></span>
+            <span class="toolbar-label">architecture-overview.mermaid</span>
+          </div>
+          <div class="toolbar-pills">
+            <span class="service-pill svc-gateway">ingress</span>
+            <span class="service-pill svc-payment">core domain</span>
+            <span class="service-pill svc-ledger">finance</span>
+            <span class="service-pill svc-aml">compliance</span>
+          </div>
+        </div>
+        <div class="diagram-body">
+          <div class="mermaid">
+flowchart TB
+    subgraph Ingress["Ingress Layer"]
+        GW["api-gateway :8080\nSpring Cloud Gateway\nJWT + API Key auth\nRedis rate limiting"]
+    end
+
+    subgraph CoreDomain["Core Domain Services"]
+        MS["merchant-service :8081\nRegistration, KYB, API Keys\nMerchant balance"]
+        PS["payment-service :8082\nPayment orchestration\nProvider adapters\nOutbox pattern"]
+        WS["wallet-service :8084\nConsumer wallets\nDaily limits\nOn-Us payments\nOutbox pattern\nSaga state machine"]
+    end
+
+    subgraph Finance["Finance Services"]
+        LS["ledger-service :8083\nDouble-entry bookkeeping\nAll balance movements\nSELECT FOR UPDATE"]
+        SS["settlement-service :8085\n1AM 2AM 3AM jobs\nNightly bank settlement\nReconciliation\nOutbox pattern"]
+    end
+
+    subgraph Compliance["Compliance and Ops"]
+        AML["aml-service :8086\n7 AML rules\nSync evaluate\nAlert management"]
+        ADM["admin-service :8088\nKYB approval\nMerchant management\nAML dashboard"]
+    end
+
+    subgraph Support["Support Services"]
+        NS["notification-service :8087\nWebhook delivery\nHMAC-SHA256 signing\nEmail notifications"]
+    end
+
+    GW --> MS
+    GW --> PS
+    GW --> WS
+    GW --> ADM
+    PS --> AML
+    WS --> AML
+    MS --> Kafka[("Apache Kafka")]
+    PS --> Kafka
+    WS --> Kafka
+    LS --> Kafka
+    SS --> Kafka
+    AML --> Kafka
+    NS --> Kafka
+    Kafka --> LS
+    Kafka --> SS
+    Kafka --> NS
+    Kafka --> MS
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="section-divider"></div>
+
+    <!-- Section 03: Infrastructure -->
+    <section id="s03" class="section" style="--accent-color: var(--c-merchant)">
+      <div class="section-header">
+        <span class="section-number">03</span>
+        <div class="section-title-group">
+          <div class="section-title">Infrastructure</div>
+          <p class="section-desc">Docker Compose orchestrates all infrastructure. Each service owns its dedicated PostgreSQL 15 database — no shared schemas. Kafka topics are pre-created with auto-create disabled.</p>
+        </div>
+      </div>
+
+      <div class="diagram-card" style="--accent-color: var(--c-merchant)">
+        <div class="diagram-toolbar">
+          <div class="diagram-toolbar-left">
+            <span class="toolbar-dot dot-red"></span>
+            <span class="toolbar-dot dot-amber"></span>
+            <span class="toolbar-dot dot-green"></span>
+            <span class="toolbar-label">infrastructure.mermaid</span>
+          </div>
+          <div class="toolbar-pills">
+            <span class="service-pill svc-merchant">postgresql-15</span>
+            <span class="service-pill svc-gateway">kafka</span>
+            <span class="service-pill svc-wallet">redis</span>
+          </div>
+        </div>
+        <div class="diagram-body">
+          <div class="mermaid">
+flowchart TB
+    subgraph Docker["Docker Compose Environment"]
+        subgraph DBs["PostgreSQL 15 — One DB Per Service"]
+            DB1[("merchant-db :5433")]
+            DB2[("payment-db :5434")]
+            DB3[("ledger-db :5435")]
+            DB4[("wallet-db :5436")]
+            DB5[("settlement-db :5437")]
+            DB6[("aml-db :5438")]
+            DB7[("notif-db :5439")]
+            DB8[("admin-db :5440")]
+        end
+
+        subgraph Messaging["Event Streaming"]
+            ZK["Zookeeper"]
+            K["Kafka :9092\n14 topics\nauto-create disabled"]
+            ZK --> K
+        end
+
+        R[("Redis :6379\nRate limiting\nSession cache")]
+    end
+
+    MS["merchant-service"] --> DB1
+    PS["payment-service"] --> DB2
+    LS["ledger-service"] --> DB3
+    WS["wallet-service"] --> DB4
+    SS["settlement-service"] --> DB5
+    AML["aml-service"] --> DB6
+    NS["notif-service"] --> DB7
+    ADM["admin-service"] --> DB8
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="section-divider"></div>
+
+    <!-- Section 04: Event-Driven Architecture (Kafka table) -->
+    <section id="s04" class="section" style="--accent-color: var(--c-gateway)">
+      <div class="section-header">
+        <span class="section-number">04</span>
+        <div class="section-title-group">
+          <div class="section-title">Event-Driven Architecture (Kafka)</div>
+          <p class="section-desc">All inter-service communication is async via Kafka. Idempotent producers, MANUAL_IMMEDIATE ack, read_committed isolation. Consumers use processed_event table for exactly-once semantics.</p>
+        </div>
+      </div>
+
+      <div class="kafka-table-wrap">
+        <table class="kafka-table">
+          <thead>
+            <tr>
+              <th>Topic</th>
+              <th>Producer</th>
+              <th>Consumers</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="topic-name">merchant.registered</span></td>
+              <td><span class="producer-badge svc-merchant">merchant-service</span></td>
+              <td><div class="consumer-list"><span class="consumer-badge svc-notif">notification-service</span></div></td>
+            </tr>
+            <tr>
+              <td><span class="topic-name">merchant.kyb.approved</span></td>
+              <td><span class="producer-badge svc-merchant">merchant-service</span></td>
+              <td><div class="consumer-list"><span class="consumer-badge svc-notif">notification-service</span></div></td>
+            </tr>
+            <tr>
+              <td><span class="topic-name">merchant.kyb.rejected</span></td>
+              <td><span class="producer-badge svc-merchant">merchant-service</span></td>
+              <td><div class="consumer-list"><span class="consumer-badge svc-notif">notification-service</span></div></td>
+            </tr>
+            <tr>
+              <td><span class="topic-name">payment.created</span></td>
+              <td><span class="producer-badge svc-payment">payment-service</span></td>
+              <td><div class="consumer-list"><span class="consumer-badge svc-ledger">ledger-service</span><span class="consumer-badge svc-settlement">settlement-service</span></div></td>
+            </tr>
+            <tr>
+              <td><span class="topic-name">payment.completed</span></td>
+              <td><span class="producer-badge svc-payment">payment-service</span></td>
+              <td><div class="consumer-list"><span class="consumer-badge svc-ledger">ledger-service</span><span class="consumer-badge svc-settlement">settlement-service</span><span class="consumer-badge svc-notif">notification-service</span></div></td>
+            </tr>
+            <tr>
+              <td><span class="topic-name">payment.failed</span></td>
+              <td><span class="producer-badge svc-payment">payment-service</span></td>
+              <td><div class="consumer-list"><span class="consumer-badge svc-notif">notification-service</span></div></td>
+            </tr>
+            <tr>
+              <td><span class="topic-name">payment.refunded</span></td>
+              <td><span class="producer-badge svc-payment">payment-service</span></td>
+              <td><div class="consumer-list"><span class="consumer-badge svc-ledger">ledger-service</span><span class="consumer-badge svc-merchant">merchant-service</span><span class="consumer-badge svc-notif">notification-service</span></div></td>
+            </tr>
+            <tr>
+              <td><span class="topic-name">wallet.transfer</span></td>
+              <td><span class="producer-badge svc-wallet">wallet-service</span></td>
+              <td><div class="consumer-list"><span class="consumer-badge svc-ledger">ledger-service</span><span class="consumer-badge svc-notif">notification-service</span></div></td>
+            </tr>
+            <tr>
+              <td><span class="topic-name">wallet.topup</span></td>
+              <td><span class="producer-badge svc-wallet">wallet-service</span></td>
+              <td><div class="consumer-list"><span class="consumer-badge svc-ledger">ledger-service</span><span class="consumer-badge svc-notif">notification-service</span></div></td>
+            </tr>
+            <tr>
+              <td><span class="topic-name">aml.alert.created</span></td>
+              <td><span class="producer-badge svc-aml">aml-service</span></td>
+              <td><div class="consumer-list"><span class="consumer-badge svc-notif">notification-service</span></div></td>
+            </tr>
+            <tr>
+              <td><span class="topic-name">aml.alert.resolved</span></td>
+              <td><span class="producer-badge svc-aml">aml-service</span></td>
+              <td><div class="consumer-list"><span class="consumer-badge svc-notif">notification-service</span></div></td>
+            </tr>
+            <tr>
+              <td><span class="topic-name">settlement.completed</span></td>
+              <td><span class="producer-badge svc-settlement">settlement-service</span></td>
+              <td><div class="consumer-list"><span class="consumer-badge svc-ledger">ledger-service</span><span class="consumer-badge svc-merchant">merchant-service</span><span class="consumer-badge svc-notif">notification-service</span></div></td>
+            </tr>
+            <tr>
+              <td><span class="topic-name">settlement.failed</span></td>
+              <td><span class="producer-badge svc-settlement">settlement-service</span></td>
+              <td><div class="consumer-list"><span class="consumer-badge svc-notif">notification-service</span></div></td>
+            </tr>
+            <tr>
+              <td><span class="topic-name">reconciliation.break</span></td>
+              <td><span class="producer-badge svc-settlement">settlement-service</span></td>
+              <td><div class="consumer-list"><span class="consumer-badge svc-notif">notification-service</span></div></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="badge-row">
+        <span class="config-badge">Idempotent Producer</span>
+        <span class="config-badge">MANUAL_IMMEDIATE ACK</span>
+        <span class="config-badge">read_committed isolation</span>
+        <span class="config-badge">Exactly-once via processed_event</span>
+      </div>
+    </section>
+
+    <div class="section-divider"></div>
+
+    <!-- Section 05: Security -->
+    <section id="s05" class="section" style="--accent-color: var(--c-aml)">
+      <div class="section-header">
+        <span class="section-number">05</span>
+        <div class="section-title-group">
+          <div class="section-title">Security Architecture</div>
+          <p class="section-desc">Four authentication methods protect all endpoints. API keys use BCrypt-12 with prefix-based lookup to avoid full table scans. Raw keys are shown exactly once and never stored.</p>
+        </div>
+      </div>
+
+      <div class="diagram-card" style="--accent-color: var(--c-aml)">
+        <div class="diagram-toolbar">
+          <div class="diagram-toolbar-left">
+            <span class="toolbar-dot dot-red"></span>
+            <span class="toolbar-dot dot-amber"></span>
+            <span class="toolbar-dot dot-green"></span>
+            <span class="toolbar-label">security-architecture.mermaid</span>
+          </div>
+          <div class="toolbar-pills">
+            <span class="service-pill svc-aml">auth</span>
+            <span class="service-pill svc-gateway">api-keys</span>
+            <span class="service-pill svc-notif">webhooks</span>
+          </div>
+        </div>
+        <div class="diagram-body">
+          <div class="mermaid">
+flowchart LR
+    subgraph AuthMethods["Authentication Methods"]
+        JWT["JWT Bearer\nConsumer endpoints\n/api/v1/wallet\nHS256 60min expiry"]
+        APIKey["API Key\nMerchant endpoints\n/api/v1/payments\npk_live or sk_live prefix"]
+        AdminJWT["Admin JWT\nAdmin endpoints\n/api/admin\nSeparate secret"]
+        Internal["Internal Key\nService-to-service\nX-Internal-Service-Key\n/internal routes"]
+    end
+
+    subgraph KeyFlow["API Key Lifecycle"]
+        Gen["SecureRandom 32 bytes\nBase64URL encode"] --> Hash["BCrypt strength 12\nhash and store"]
+        Gen --> Show["Raw key shown ONCE\nnever stored in DB"]
+        Show --> KYB["KYB Approved\nGenerate LIVE keys"]
+    end
+
+    subgraph Webhooks["Webhook Security"]
+        HMAC["HMAC-SHA256\nX-Webhook-Signature\nMerchant verifies payload"]
+        StripeVerify["Stripe callbacks\nWebhook.constructEvent\nInvalidSignatureException on fail"]
+    end
+          </div>
+        </div>
+      </div>
+
+      <div class="principle-grid">
+        <div class="principle-card" style="--accent-color: var(--c-gateway)">
+          <div class="principle-title">BCrypt Strength 12</div>
+          <div class="principle-text">Raw API keys never stored. Prefix lookup (sk_test_, pk_live_) narrows candidates before BCrypt match. Only keys sharing the same prefix are hashed for comparison.</div>
+        </div>
+        <div class="principle-card" style="--accent-color: var(--c-ledger)">
+          <div class="principle-title">SELECT FOR UPDATE</div>
+          <div class="principle-text">All balance reads use pessimistic locking. Prevents race conditions on concurrent payments where two threads could both pass a balance check and overdraw a wallet.</div>
+        </div>
+        <div class="principle-card" style="--accent-color: var(--c-merchant)">
+          <div class="principle-title">Idempotency</div>
+          <div class="principle-text">processed_event table keyed as {service}:{action}:{id}. Exactly-once consumer semantics ensure a redelivered Kafka event never double-credits a balance.</div>
+        </div>
+        <div class="principle-card" style="--accent-color: var(--c-notif)">
+          <div class="principle-title">HMAC-SHA256</div>
+          <div class="principle-text">All outbound webhooks signed with merchant-specific secrets. Stripe callbacks verified with Webhook.constructEvent() — InvalidSignatureException thrown on any mismatch.</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="section-divider"></div>
+
+    <!-- Section 06: Data Architecture -->
+    <section id="s06" class="section" style="--accent-color: var(--c-ledger)">
+      <div class="section-header">
+        <span class="section-number">06</span>
+        <div class="section-title-group">
+          <div class="section-title">Data Architecture</div>
+          <p class="section-desc">Database-per-service enforces bounded contexts. No shared schemas or cross-service foreign keys. Liquibase XML migrations with mandatory rollback blocks on every changeset.</p>
+        </div>
+      </div>
+
+      <div class="diagram-card" style="--accent-color: var(--c-ledger)">
+        <div class="diagram-toolbar">
+          <div class="diagram-toolbar-left">
+            <span class="toolbar-dot dot-red"></span>
+            <span class="toolbar-dot dot-amber"></span>
+            <span class="toolbar-dot dot-green"></span>
+            <span class="toolbar-label">data-architecture.mermaid</span>
+          </div>
+          <div class="toolbar-pills">
+            <span class="service-pill svc-ledger">bounded-contexts</span>
+            <span class="service-pill svc-merchant">liquibase</span>
+          </div>
+        </div>
+        <div class="diagram-body">
+          <div class="mermaid">
+flowchart TB
+    subgraph MS_DB["merchant-db :5433"]
+        M1["merchants"]
+        M2["api_keys — hashed_key BCrypt"]
+        M3["kyb_documents — S3 ref"]
+        M4["merchant_balance — pessimistic lock"]
+        M5["merchant_ledger"]
+    end
+
+    subgraph PS_DB["payment-db :5434"]
+        P1["payments — JSONB metadata"]
+        P2["outbox — BIGSERIAL PK"]
+        P3["processed_event — idempotency"]
+    end
+
+    subgraph LS_DB["ledger-db :5435"]
+        L1["accounts — VARCHAR PK"]
+        L2["ledger_entries — APPEND ONLY"]
+        L3["processed_event"]
+    end
+
+    subgraph WS_DB["wallet-db :5436"]
+        W1["wallets"]
+        W2["wallet_transactions"]
+        W3["daily_limits"]
+    end
+
+    subgraph SS_DB["settlement-db :5437"]
+        S1["settlements"]
+        S2["merchant_transactions"]
+        S3["reconciliation_breaks"]
+    end
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <span class="migration-badge">All Liquibase changesets require &lt;rollback&gt; blocks</span>
+      </div>
+    </section>
+
+    <div class="section-divider"></div>
+
+    <!-- Section 07: Technology Stack -->
+    <section id="s07" class="section" style="--accent-color: var(--c-wallet)">
+      <div class="section-header">
+        <span class="section-number">07</span>
+        <div class="section-title-group">
+          <div class="section-title">Technology Stack</div>
+          <p class="section-desc">Production-grade components selected for reliability, observability, and compliance. Each technology choice is driven by a specific architectural requirement.</p>
+        </div>
+      </div>
+
+      <div class="tech-grid">
+        <div class="tech-card" style="--accent-color: var(--c-payment)">
+          <div class="tech-card-header">Runtime &amp; Framework</div>
+          <ul class="tech-list">
+            <li>Java 17</li>
+            <li>Spring Boot 3.2.3</li>
+            <li>Spring Cloud 2023.0.0</li>
+            <li>Spring Cloud Gateway (WebFlux)</li>
+            
+          </ul>
+        </div>
+
+        <div class="tech-card" style="--accent-color: var(--c-ledger)">
+          <div class="tech-card-header">Data Storage</div>
+          <ul class="tech-list">
+            <li>PostgreSQL 15 — one DB per service</li>
+            <li>Redis 7 — rate limiting, sessions</li>
+            <li>Apache Kafka (Confluent 7.4.0)</li>
+            <li>Liquibase 4.26.0 — XML migrations</li>
+          </ul>
+        </div>
+
+        <div class="tech-card" style="--accent-color: var(--c-aml)">
+          <div class="tech-card-header">Security</div>
+          <ul class="tech-list">
+            <li>BCrypt strength 12 (API keys)</li>
+            <li>JWT HS256 (consumer auth)</li>
+            <li>HMAC-SHA256 (webhooks)</li>
+            <li>Stripe SDK 24.3.0</li>
+          </ul>
+        </div>
+
+        <div class="tech-card" style="--accent-color: var(--c-gateway)">
+          <div class="tech-card-header">Payment Integrations</div>
+          <ul class="tech-list">
+            <li>Stripe (card acquiring)</li>
+            <li>MoMo (QR wallet)</li>
+            <li>ZaloPay (QR wallet)</li>
+            <li>VNPay (QR/bank)</li>
+            <li>Crypto adapter</li>
+          </ul>
+        </div>
+
+        <div class="tech-card" style="--accent-color: var(--c-merchant)">
+          <div class="tech-card-header">Testing &amp; Quality</div>
+          <ul class="tech-list">
+            <li>TestContainers 1.19.6</li>
+            <li>WireMock 3.4.2</li>
+            <li>Mockito (unit tests)</li>
+            <li>GlobalExceptionHandler (no stack traces)</li>
+          </ul>
+        </div>
+
+        <div class="tech-card" style="--accent-color: var(--c-settlement)">
+          <div class="tech-card-header">Build &amp; Deploy</div>
+          <ul class="tech-list">
+            <li>Maven multi-module (10 modules)</li>
+            <li>Docker Compose</li>
+            <li>OpenFeign (service-to-service)</li>
+            <li>MapStruct 1.5.5</li>
+            <li>AWS S3 SDK (KYB documents)</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <div class="section-divider"></div>
+
+    <!-- Section 08: Design Decisions (ADRs) -->
+    <section id="s08" class="section" style="--accent-color: var(--c-settlement)">
+      <div class="section-header">
+        <span class="section-number">08</span>
+        <div class="section-title-group">
+          <div class="section-title">Key Design Decisions</div>
+          <p class="section-desc">Eight architectural decisions that define the system's approach to reliability, consistency, and security.</p>
+        </div>
+      </div>
+
+      <div class="adr-grid">
+
+        <div class="adr-card">
+          <div class="adr-top">
+            <span class="adr-number">ADR-01</span>
+            <div class="adr-title">Outbox Pattern for Kafka Publishing</div>
+          </div>
+          <div class="adr-rationale-label">Rationale</div>
+          <div class="adr-rationale">Atomic DB write + Kafka publish prevents the dual-write problem. Event is guaranteed to be published even if Kafka is temporarily unavailable — the OutboxPoller reads the outbox table and publishes with exponential backoff retry. Applied to payment-service, wallet-service, and settlement-service.</div>
+          <div class="adr-tradeoff-label">Trade-off</div>
+          <div class="adr-tradeoff">OutboxPoller introduces approximately 1 second of latency before consumers see the event. Acceptable for payment workflows but not suitable for real-time sub-second use cases.</div>
+        </div>
+
+        <div class="adr-card">
+          <div class="adr-top">
+            <span class="adr-number">ADR-02</span>
+            <div class="adr-title">One Database Per Service</div>
+          </div>
+          <div class="adr-rationale-label">Rationale</div>
+          <div class="adr-rationale">True data isolation lets services scale, migrate schema, and fail independently without cascading failures. Each service owns its schema and has sole write authority over its data.</div>
+          <div class="adr-tradeoff-label">Trade-off</div>
+          <div class="adr-tradeoff">No cross-service JOINs. Eventual consistency between services must be embraced. Reporting queries that span services require a dedicated read model or data warehouse.</div>
+        </div>
+
+        <div class="adr-card">
+          <div class="adr-top">
+            <span class="adr-number">ADR-03</span>
+            <div class="adr-title">Double-Entry Ledger</div>
+          </div>
+          <div class="adr-rationale-label">Rationale</div>
+          <div class="adr-rationale">Every money movement requires equal debits and credits summing to zero. validateDoubleEntry() is called after every operation, providing a complete and tamper-evident audit trail of all balance movements.</div>
+          <div class="adr-tradeoff-label">Trade-off</div>
+          <div class="adr-tradeoff">More complex than simple balance columns. Requires understanding of accounting principles from engineers. Running balance queries require summing ledger entries.</div>
+        </div>
+
+        <div class="adr-card">
+          <div class="adr-top">
+            <span class="adr-number">ADR-04</span>
+            <div class="adr-title">SELECT FOR UPDATE (Pessimistic Locking)</div>
+          </div>
+          <div class="adr-rationale-label">Rationale</div>
+          <div class="adr-rationale">Prevents race conditions where two concurrent payments could both pass a balance check and overdraw a wallet. Correctness is non-negotiable for financial transactions — money must not be created or destroyed.</div>
+          <div class="adr-tradeoff-label">Trade-off</div>
+          <div class="adr-tradeoff">Reduced throughput under very high concurrency due to lock contention. Optimistic locking would scale better but risks retries and application-level conflict resolution logic.</div>
+        </div>
+
+        <div class="adr-card">
+          <div class="adr-top">
+            <span class="adr-number">ADR-05</span>
+            <div class="adr-title">Synchronous AML Evaluation</div>
+          </div>
+          <div class="adr-rationale-label">Rationale</div>
+          <div class="adr-rationale">CRITICAL severity alerts must block the payment immediately before any funds move. Async AML evaluation would allow a suspicious transaction to complete before an alert could be acted upon.</div>
+          <div class="adr-tradeoff-label">Trade-off</div>
+          <div class="adr-tradeoff">Every payment incurs an internal HTTP call to aml-service, adding measurable latency to the payment critical path. The aml-service must be highly available to avoid becoming a SPOF.</div>
+        </div>
+
+        <div class="adr-card">
+          <div class="adr-top">
+            <span class="adr-number">ADR-06</span>
+            <div class="adr-title">BCrypt Strength 12 for API Keys</div>
+          </div>
+          <div class="adr-rationale-label">Rationale</div>
+          <div class="adr-rationale">API keys are long-lived, high-value credentials. Strength 12 is significantly harder to brute-force than the common default of 10, with exponentially more work factor per attempt.</div>
+          <div class="adr-tradeoff-label">Trade-off</div>
+          <div class="adr-tradeoff">Approximately 400ms per hash operation. Acceptable for key generation but not per-request. Mitigated by prefix-based lookup — only keys sharing the same prefix prefix are BCrypt-checked, keeping the candidate set small.</div>
+        </div>
+
+        <div class="adr-card">
+          <div class="adr-top">
+            <span class="adr-number">ADR-07</span>
+            <div class="adr-title">Idempotency via processed_event Table</div>
+          </div>
+          <div class="adr-rationale-label">Rationale</div>
+          <div class="adr-rationale">Kafka delivers at-least-once. Without idempotency, a redelivered payment.completed event would double-credit the merchant. The processed_event table stores {service}:{action}:{id} keys to detect and discard duplicates.</div>
+          <div class="adr-tradeoff-label">Trade-off</div>
+          <div class="adr-tradeoff">Every Kafka consumer performs a DB lookup before processing. Minor overhead that grows with message volume. The table requires periodic cleanup of old processed event records.</div>
+        </div>
+
+        <div class="adr-card">
+          <div class="adr-top">
+            <span class="adr-number">ADR-08</span>
+            <div class="adr-title">HMAC-SHA256 Webhook Signing</div>
+          </div>
+          <div class="adr-rationale-label">Rationale</div>
+          <div class="adr-rationale">Merchants must be able to verify that webhook payloads genuinely came from the platform and were not tampered with in transit. Each merchant gets a unique signing secret used for all their webhooks.</div>
+          <div class="adr-tradeoff-label">Trade-off</div>
+          <div class="adr-tradeoff">Merchants must implement HMAC verification on their end, adding integration complexity. Replay attacks require merchants to also validate the event timestamp falls within an acceptable window.</div>
+        </div>
+
+        <div class="adr-card">
+          <div class="adr-top">
+            <span class="adr-number">ADR-09</span>
+            <div class="adr-title">Choreography Saga with Lightweight Orchestration for On-Us Payments</div>
+          </div>
+          <div class="adr-rationale-label">Rationale</div>
+          <div class="adr-rationale">The wallet pay() flow (wallet-to-merchant) carries direct money-loss risk: if the wallet is debited but the Kafka event never reaches the ledger, no accounting entry is created. A WalletTransferSaga table tracks STARTED → WALLET_DEBITED → COMPLETED, with SagaMonitor compensating (re-crediting) if the outbox event fails after max retries. Optimistic locking (@Version) prevents double-compensation across multiple instances.</div>
+          <div class="adr-tradeoff-label">Trade-off</div>
+          <div class="adr-tradeoff">Adds a saga table and background monitor to wallet-service. Compensation fires only after ~3 minutes (outbox max backoff + buffer), so the user sees a delayed reversal rather than an instant error. Peer-to-peer transfers remain without saga coverage.</div>
+        </div>
+
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<script>
+  // Mermaid initialization
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: 'dark',
+    themeVariables: {
+      background: '#1e293b',
+      primaryColor: '#1e3a5f',
+      primaryTextColor: '#e2e8f0',
+      primaryBorderColor: '#334155',
+      lineColor: '#64748b',
+      secondaryColor: '#0f172a',
+      tertiaryColor: '#162032',
+      edgeLabelBackground: '#1e293b',
+      clusterBkg: '#0f1f35',
+      clusterBorder: '#334155',
+      titleColor: '#e2e8f0',
+      nodeTextColor: '#e2e8f0',
+      fontFamily: 'IBM Plex Mono, monospace',
+      fontSize: '13px'
+    },
+    flowchart: {
+      curve: 'basis',
+      padding: 20
+    }
+  });
+
+  // Hide loading overlay once mermaid is done
+  window.addEventListener('load', function () {
+    mermaid.run().then(function () {
+      setTimeout(function () {
+        document.getElementById('loadingOverlay').classList.add('hidden');
+      }, 300);
+    }).catch(function () {
+      document.getElementById('loadingOverlay').classList.add('hidden');
+    });
+  });
+
+  // Fallback: hide overlay after 4s regardless
+  setTimeout(function () {
+    document.getElementById('loadingOverlay').classList.add('hidden');
+  }, 4000);
+
+  // IntersectionObserver for sidebar active state + section fade-in
+  const sections = document.querySelectorAll('.section');
+  const navItems = document.querySelectorAll('.nav-item');
+
+  const sectionIds = Array.from(sections).map(function (s) { return s.id; });
+
+  const observer = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      // Fade-in animation
+      if (entry.isIntersecting) {
+        entry.target.classList.add('visible');
+      }
+    });
+  }, {
+    threshold: 0.05,
+    rootMargin: '0px 0px -60px 0px'
+  });
+
+  sections.forEach(function (section) {
+    observer.observe(section);
+  });
+
+  // Active sidebar tracking via scroll
+  function updateActiveNav() {
+    var scrollY = window.scrollY + 100;
+    var activeId = null;
+
+    sectionIds.forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el && el.offsetTop <= scrollY) {
+        activeId = id;
+      }
+    });
+
+    navItems.forEach(function (item) {
+      var href = item.getAttribute('href');
+      if (href === '#' + activeId) {
+        item.classList.add('active');
+      } else {
+        item.classList.remove('active');
+      }
+    });
+  }
+
+  window.addEventListener('scroll', updateActiveNav, { passive: true });
+  updateActiveNav();
+</script>
+
+</body>
+</html>

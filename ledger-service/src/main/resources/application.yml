@@ -1,0 +1,83 @@
+spring:
+  application:
+    name: ledger-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5435/ledger_db}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASS:postgres}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate.dialect: org.hibernate.dialect.PostgreSQLDialect
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.xml
+    enabled: true
+  cloud:
+    function:
+      definition: onLedgerPaymentCompleted;onLedgerWalletTransfer;onLedgerWalletTopup;onLedgerSettlementCompleted;onLedgerPaymentRefunded
+    stream:
+      bindings:
+        onLedgerPaymentCompleted-in-0:
+          destination: payment.completed
+          group: ledger-service-payment-group
+        onLedgerWalletTransfer-in-0:
+          destination: wallet.transfer
+          group: ledger-service-transfer-group
+        onLedgerWalletTopup-in-0:
+          destination: wallet.topup
+          group: ledger-service-topup-group
+        onLedgerSettlementCompleted-in-0:
+          destination: settlement.completed
+          group: ledger-service-settlement-group
+        onLedgerPaymentRefunded-in-0:
+          destination: payment.refunded
+          group: ledger-service-refund-group
+      kafka:
+        binder:
+          brokers: ${KAFKA_SERVERS:localhost:9092}
+          configuration:
+            isolation.level: read_committed
+        bindings:
+          onLedgerPaymentCompleted-in-0:
+            consumer:
+              ack-mode: RECORD
+              start-offset: earliest
+          onLedgerWalletTransfer-in-0:
+            consumer:
+              ack-mode: RECORD
+              start-offset: earliest
+          onLedgerWalletTopup-in-0:
+            consumer:
+              ack-mode: RECORD
+              start-offset: earliest
+          onLedgerSettlementCompleted-in-0:
+            consumer:
+              ack-mode: RECORD
+              start-offset: earliest
+          onLedgerPaymentRefunded-in-0:
+            consumer:
+              ack-mode: RECORD
+              start-offset: earliest
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+server:
+  port: 8083
+
+
+services:
+  internal-key: ${INTERNAL_SERVICE_KEY:internal-secret-change-in-prod}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="001-create-merchant-webhook" author="system">
+        <createTable tableName="merchant_webhook">
+            <column name="id" type="UUID">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="merchant_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="merchant_webhook_url" type="VARCHAR(500)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="webhook_secret" type="VARCHAR(100)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="payment_id" type="VARCHAR(100)"/>
+            <column name="event_type" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="payload" type="JSONB">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(20)" defaultValue="PENDING">
+                <constraints nullable="false"/>
+            </column>
+            <column name="retry_count" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="next_retry_at" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="delivered_at" type="TIMESTAMP"/>
+            <column name="created_at" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <createIndex tableName="merchant_webhook" indexName="idx_webhook_pending">
+            <column name="status"/>
+            <column name="next_retry_at"/>
+        </createIndex>
+
+        <rollback>
+            <dropIndex tableName="merchant_webhook" indexName="idx_webhook_pending"/>
+            <dropTable tableName="merchant_webhook"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

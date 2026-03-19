@@ -1,0 +1,81 @@
+spring:
+  application:
+    name: merchant-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/merchant_db}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASS:postgres}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate.dialect: org.hibernate.dialect.PostgreSQLDialect
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.xml
+    enabled: true
+  cloud:
+    function:
+      definition: onKybApproved;onMerchantPaymentCompleted;onMerchantPaymentRefunded
+    stream:
+      bindings:
+        onKybApproved-in-0:
+          destination: merchant.kyb.approved
+          group: merchant-service-group
+        onMerchantPaymentCompleted-in-0:
+          destination: payment.completed
+          group: merchant-service-payment-group
+        onMerchantPaymentRefunded-in-0:
+          destination: payment.refunded
+          group: merchant-service-refund-group
+      kafka:
+        binder:
+          brokers: ${KAFKA_SERVERS:localhost:9092}
+          configuration:
+            enable.idempotence: true
+            acks: all
+            retries: 2147483647
+            isolation.level: read_committed
+        bindings:
+          onKybApproved-in-0:
+            consumer:
+              ack-mode: RECORD
+              start-offset: earliest
+          onMerchantPaymentCompleted-in-0:
+            consumer:
+              ack-mode: RECORD
+              start-offset: earliest
+          onMerchantPaymentRefunded-in-0:
+            consumer:
+              ack-mode: RECORD
+              start-offset: earliest
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+server:
+  port: 8081
+
+
+jwt:
+  secret: ${JWT_SECRET:your-256-bit-secret-change-in-production-minimum-32chars}
+  expiry-minutes: 60
+
+services:
+  internal-key: ${INTERNAL_SERVICE_KEY:internal-secret-change-in-prod}
+
+aws:
+  s3:
+    bucket: ${AWS_S3_BUCKET:payment-gateway-kyb-docs}
+    region: ${AWS_REGION:ap-southeast-1}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always

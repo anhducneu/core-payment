@@ -1,0 +1,69 @@
+spring:
+  application:
+    name: aml-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5438/aml_db}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASS:postgres}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate.dialect: org.hibernate.dialect.PostgreSQLDialect
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.xml
+    enabled: true
+  cloud:
+    function:
+      definition: onAmlPaymentCreated;onAmlWalletTopup;onAmlWalletTransfer
+    stream:
+      bindings:
+        onAmlPaymentCreated-in-0:
+          destination: payment.created
+          group: aml-service-group
+        onAmlWalletTopup-in-0:
+          destination: wallet.topup
+          group: aml-service-group
+        onAmlWalletTransfer-in-0:
+          destination: wallet.transfer
+          group: aml-service-group
+      kafka:
+        binder:
+          brokers: ${KAFKA_SERVERS:localhost:9092}
+          configuration:
+            isolation.level: read_committed
+        bindings:
+          onAmlPaymentCreated-in-0:
+            consumer:
+              ack-mode: RECORD
+              start-offset: earliest
+          onAmlWalletTopup-in-0:
+            consumer:
+              ack-mode: RECORD
+              start-offset: earliest
+          onAmlWalletTransfer-in-0:
+            consumer:
+              ack-mode: RECORD
+              start-offset: earliest
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+server:
+  port: 8086
+
+
+services:
+  internal-key: ${INTERNAL_SERVICE_KEY:internal-secret-change-in-prod}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always

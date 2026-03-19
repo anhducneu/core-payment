@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="003-create-wallet-transaction" author="system">
+        <createTable tableName="wallet_transaction">
+            <column name="id" type="UUID">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="wallet_id" type="UUID">
+                <constraints nullable="false"/>
+            </column>
+            <column name="type" type="VARCHAR(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="amount" type="DECIMAL(15,2)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="direction" type="VARCHAR(10)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="balance_before" type="DECIMAL(15,2)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="balance_after" type="DECIMAL(15,2)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="reference_id" type="VARCHAR(100)"/>
+            <column name="description" type="VARCHAR(255)"/>
+            <column name="created_at" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addForeignKeyConstraint
+                baseTableName="wallet_transaction"
+                baseColumnNames="wallet_id"
+                constraintName="fk_txn_wallet"
+                referencedTableName="consumer_wallet"
+                referencedColumnNames="id"/>
+
+        <createIndex tableName="wallet_transaction" indexName="idx_wallet_txn_wallet_id">
+            <column name="wallet_id"/>
+            <column name="created_at"/>
+        </createIndex>
+
+        <rollback>
+            <dropIndex tableName="wallet_transaction" indexName="idx_wallet_txn_wallet_id"/>
+            <dropTable tableName="wallet_transaction"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

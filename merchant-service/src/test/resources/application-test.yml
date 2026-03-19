@@ -1,0 +1,23 @@
+spring:
+  jpa:
+    hibernate:
+      ddl-auto: none
+  kafka:
+    bootstrap-servers: localhost:9092
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+
+services:
+  internal-key: test-internal-key
+
+jwt:
+  secret: test-secret-minimum-32-characters-long
+  expiry-minutes: 60
+
+aws:
+  s3:
+    bucket: test-bucket
+    region: ap-southeast-1

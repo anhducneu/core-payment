@@ -1,0 +1,50 @@
+spring:
+  application:
+    name: admin-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5440/admin_db}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASS:postgres}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate.dialect: org.hibernate.dialect.PostgreSQLDialect
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.xml
+    enabled: true
+  cloud:
+    stream:
+      kafka:
+        binder:
+          brokers: ${KAFKA_SERVERS:localhost:9092}
+          configuration:
+            enable.idempotence: true
+            acks: all
+            retries: 2147483647
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+server:
+  port: 8088
+
+
+services:
+  merchant:
+    url: ${MERCHANT_SERVICE_URL:http://localhost:8081}
+  aml:
+    url: ${AML_SERVICE_URL:http://localhost:8086}
+  internal-key: ${INTERNAL_SERVICE_KEY:internal-secret-change-in-prod}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always

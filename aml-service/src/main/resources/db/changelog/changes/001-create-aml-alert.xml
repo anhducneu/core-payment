@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="001-create-aml-alert" author="system">
+        <createTable tableName="aml_alert">
+            <column name="id" type="UUID">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="payment_id" type="UUID"/>
+            <column name="merchant_id" type="UUID"/>
+            <column name="wallet_id" type="UUID"/>
+            <column name="rule_code" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="severity" type="VARCHAR(20)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(20)" defaultValue="OPEN">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="resolved_by" type="UUID"/>
+            <column name="resolved_at" type="TIMESTAMP"/>
+            <column name="created_at" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <createIndex tableName="aml_alert" indexName="idx_aml_alert_status">
+            <column name="status"/>
+            <column name="created_at"/>
+        </createIndex>
+
+        <createIndex tableName="aml_alert" indexName="idx_aml_alert_merchant">
+            <column name="merchant_id"/>
+            <column name="created_at"/>
+        </createIndex>
+
+        <rollback>
+            <dropIndex tableName="aml_alert" indexName="idx_aml_alert_merchant"/>
+            <dropIndex tableName="aml_alert" indexName="idx_aml_alert_status"/>
+            <dropTable tableName="aml_alert"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

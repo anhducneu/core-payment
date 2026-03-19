@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="001" author="payment-gateway">
+        <createTable tableName="merchant">
+            <column name="id" type="UUID">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="business_name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="email" type="VARCHAR(255)">
+                <constraints nullable="false" unique="true"/>
+            </column>
+            <column name="phone" type="VARCHAR(20)"/>
+            <column name="country" type="VARCHAR(10)" defaultValue="VN">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(20)" defaultValue="PENDING">
+                <constraints nullable="false"/>
+            </column>
+            <column name="kyb_status" type="VARCHAR(20)" defaultValue="NOT_SUBMITTED">
+                <constraints nullable="false"/>
+            </column>
+            <column name="tier" type="VARCHAR(20)" defaultValue="STARTER">
+                <constraints nullable="false"/>
+            </column>
+            <column name="webhook_url" type="VARCHAR(500)"/>
+            <column name="webhook_secret" type="VARCHAR(100)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="fee_percent" type="DECIMAL(5,4)" defaultValueNumeric="0.0200">
+                <constraints nullable="false"/>
+            </column>
+            <column name="settlement_days" type="INT" defaultValueNumeric="1">
+                <constraints nullable="false"/>
+            </column>
+            <column name="bank_account" type="VARCHAR(100)"/>
+            <column name="created_at" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="updated_at" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <createIndex tableName="merchant" indexName="idx_merchant_email">
+            <column name="email"/>
+        </createIndex>
+        <createIndex tableName="merchant" indexName="idx_merchant_status">
+            <column name="status"/>
+        </createIndex>
+
+        <rollback>
+            <dropTable tableName="merchant"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

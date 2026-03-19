@@ -1,0 +1,55 @@
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      routes:
+        - id: merchant-service
+          uri: ${MERCHANT_SERVICE_URL:http://localhost:8081}
+          predicates:
+            - Path=/api/v1/merchants/**
+          filters:
+            - name: RequestRateLimiter
+              args:
+                redis-rate-limiter.replenishRate: 10
+                redis-rate-limiter.burstCapacity: 20
+        - id: payment-service
+          uri: ${PAYMENT_SERVICE_URL:http://localhost:8082}
+          predicates:
+            - Path=/api/v1/payments/**
+        - id: wallet-service
+          uri: ${WALLET_SERVICE_URL:http://localhost:8084}
+          predicates:
+            - Path=/api/v1/wallet/**
+        - id: admin-service
+          uri: ${ADMIN_SERVICE_URL:http://localhost:8088}
+          predicates:
+            - Path=/api/admin/**
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+server:
+  port: 8080
+
+
+jwt:
+  secret: ${JWT_SECRET:your-256-bit-secret-change-in-production-minimum-32chars}
+
+services:
+  merchant:
+    url: ${MERCHANT_SERVICE_URL:http://localhost:8081}
+  payment:
+    url: ${PAYMENT_SERVICE_URL:http://localhost:8082}
+  wallet:
+    url: ${WALLET_SERVICE_URL:http://localhost:8084}
+  admin:
+    url: ${ADMIN_SERVICE_URL:http://localhost:8088}
+  internal-key: ${INTERNAL_SERVICE_KEY:internal-secret-change-in-prod}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

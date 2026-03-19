@@ -1,0 +1,108 @@
+spring:
+  application:
+    name: notification-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5439/notification_db}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASS:postgres}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate.dialect: org.hibernate.dialect.PostgreSQLDialect
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.xml
+    enabled: true
+  cloud:
+    function:
+      definition: onNotifPaymentCompleted;onNotifPaymentFailed;onNotifPaymentRefunded;onNotifMerchantRegistered;onNotifMerchantKybApproved;onNotifAmlAlertCreated;onNotifSettlementCompleted
+    stream:
+      bindings:
+        onNotifPaymentCompleted-in-0:
+          destination: payment.completed
+          group: notification-service-group
+        onNotifPaymentFailed-in-0:
+          destination: payment.failed
+          group: notification-service-group
+        onNotifPaymentRefunded-in-0:
+          destination: payment.refunded
+          group: notification-service-group
+        onNotifMerchantRegistered-in-0:
+          destination: merchant.registered
+          group: notification-service-group
+        onNotifMerchantKybApproved-in-0:
+          destination: merchant.kyb.approved
+          group: notification-service-group
+        onNotifAmlAlertCreated-in-0:
+          destination: aml.alert.created
+          group: notification-service-group
+        onNotifSettlementCompleted-in-0:
+          destination: settlement.completed
+          group: notification-service-group
+      kafka:
+        binder:
+          brokers: ${KAFKA_SERVERS:localhost:9092}
+          configuration:
+            isolation.level: read_committed
+        bindings:
+          onNotifPaymentCompleted-in-0:
+            consumer:
+              ack-mode: RECORD
+              start-offset: earliest
+          onNotifPaymentFailed-in-0:
+            consumer:
+              ack-mode: RECORD
+              start-offset: earliest
+          onNotifPaymentRefunded-in-0:
+            consumer:
+              ack-mode: RECORD
+              start-offset: earliest
+          onNotifMerchantRegistered-in-0:
+            consumer:
+              ack-mode: RECORD
+              start-offset: earliest
+          onNotifMerchantKybApproved-in-0:
+            consumer:
+              ack-mode: RECORD
+              start-offset: earliest
+          onNotifAmlAlertCreated-in-0:
+            consumer:
+              ack-mode: RECORD
+              start-offset: earliest
+          onNotifSettlementCompleted-in-0:
+            consumer:
+              ack-mode: RECORD
+              start-offset: earliest
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: 587
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+server:
+  port: 8087
+
+
+services:
+  internal-key: ${INTERNAL_SERVICE_KEY:internal-secret-change-in-prod}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always

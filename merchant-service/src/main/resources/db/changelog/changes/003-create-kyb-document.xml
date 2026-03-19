@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+    http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="003" author="payment-gateway">
+        <createTable tableName="kyb_document">
+            <column name="id" type="UUID">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="merchant_id" type="UUID">
+                <constraints nullable="false" foreignKeyName="fk_kyb_merchant"
+                             references="merchant(id)"/>
+            </column>
+            <column name="document_type" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="file_url" type="VARCHAR(500)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="status" type="VARCHAR(20)" defaultValue="PENDING">
+                <constraints nullable="false"/>
+            </column>
+            <column name="reviewer_note" type="VARCHAR(500)"/>
+            <column name="submitted_at" type="TIMESTAMP" defaultValueComputed="NOW()">
+                <constraints nullable="false"/>
+            </column>
+            <column name="reviewed_at" type="TIMESTAMP"/>
+        </createTable>
+
+        <createIndex tableName="kyb_document" indexName="idx_kyb_document_merchant_id">
+            <column name="merchant_id"/>
+        </createIndex>
+
+        <rollback>
+            <dropTable tableName="kyb_document"/>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

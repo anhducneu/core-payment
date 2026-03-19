@@ -1,0 +1,231 @@
+version: '3.8'
+
+services:
+
+  # ── Databases (one per service) ──────────────────────
+  postgres-merchant:
+    image: postgres:15
+    container_name: postgres-merchant
+    environment:
+      POSTGRES_DB: merchant_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-merchant-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d merchant_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres-payment:
+    image: postgres:15
+    container_name: postgres-payment
+    environment:
+      POSTGRES_DB: payment_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres-payment-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d payment_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres-ledger:
+    image: postgres:15
+    container_name: postgres-ledger
+    environment:
+      POSTGRES_DB: ledger_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5435:5432"
+    volumes:
+      - postgres-ledger-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ledger_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres-wallet:
+    image: postgres:15
+    container_name: postgres-wallet
+    environment:
+      POSTGRES_DB: wallet_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5436:5432"
+    volumes:
+      - postgres-wallet-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d wallet_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres-settlement:
+    image: postgres:15
+    container_name: postgres-settlement
+    environment:
+      POSTGRES_DB: settlement_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5437:5432"
+    volumes:
+      - postgres-settlement-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d settlement_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres-aml:
+    image: postgres:15
+    container_name: postgres-aml
+    environment:
+      POSTGRES_DB: aml_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5438:5432"
+    volumes:
+      - postgres-aml-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d aml_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres-notification:
+    image: postgres:15
+    container_name: postgres-notification
+    environment:
+      POSTGRES_DB: notification_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5439:5432"
+    volumes:
+      - postgres-notification-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d notification_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres-admin:
+    image: postgres:15
+    container_name: postgres-admin
+    environment:
+      POSTGRES_DB: admin_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5440:5432"
+    volumes:
+      - postgres-admin-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d admin_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Redis ─────────────────────────────────────────────
+  redis:
+    image: redis:7
+    container_name: redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Kafka ─────────────────────────────────────────────
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.0
+    container_name: zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    volumes:
+      - zookeeper-data:/var/lib/zookeeper/data
+      - zookeeper-log:/var/lib/zookeeper/log
+
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    container_name: kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    healthcheck:
+      test: ["CMD", "kafka-topics", "--bootstrap-server", "localhost:29092", "--list"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  kafka-init:
+    image: confluentinc/cp-kafka:7.4.0
+    container_name: kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command: |
+      "
+      kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic payment.created --replication-factor 1 --partitions 6
+      kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic payment.completed --replication-factor 1 --partitions 6
+      kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic payment.failed --replication-factor 1 --partitions 6
+      kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic payment.refunded --replication-factor 1 --partitions 6
+      kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic payment.cancelled --replication-factor 1 --partitions 6
+      kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic wallet.topup --replication-factor 1 --partitions 6
+      kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic wallet.transfer --replication-factor 1 --partitions 6
+      kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic wallet.withdrawal --replication-factor 1 --partitions 6
+      kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic merchant.registered --replication-factor 1 --partitions 6
+      kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic merchant.kyb.approved --replication-factor 1 --partitions 6
+      kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic merchant.suspended --replication-factor 1 --partitions 6
+      kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic aml.alert.created --replication-factor 1 --partitions 6
+      kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic settlement.completed --replication-factor 1 --partitions 6
+      kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic ledger.entry.created --replication-factor 1 --partitions 6
+      echo 'Kafka topics created successfully'
+      "
+
+
+volumes:
+  postgres-merchant-data:
+  postgres-payment-data:
+  postgres-ledger-data:
+  postgres-wallet-data:
+  postgres-settlement-data:
+  postgres-aml-data:
+  postgres-notification-data:
+  postgres-admin-data:
+  redis-data:
+  zookeeper-data:
+  zookeeper-log:
